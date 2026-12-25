@@ -1,6 +1,7 @@
 (() => {
     let hideUnclickableEvents = false;
     let hideLastPageClickableEvents = false;
+    let hideEventsWithoutCommands = false;
     let lastComparison = null;
     let runQuickCompare = null;
 
@@ -710,6 +711,9 @@
         event.secondPage === event.pageCount &&
         hasEventGraphic(event.secondPageData)
         ).length;
+        const noCommandsCount = allEvents.filter(event =>
+        !hasPageCommands(event.secondPageData)
+        ).length;
 
         function makeFilterButton(label, callback) {
             const button = makeButton(label, callback);
@@ -756,6 +760,23 @@
             }
         ));
 
+        result.appendChild(makeFilterButton(
+            hideEventsWithoutCommands
+            ? "SHOW EVENTS WITHOUT COMMANDS (" + noCommandsCount + ")"
+            : "HIDE EVENTS WITHOUT COMMANDS (" + noCommandsCount + ")",
+            () => {
+                hideEventsWithoutCommands = !hideEventsWithoutCommands;
+                renderChanges(
+                    lastComparison.changed,
+                    lastComparison.firstId,
+                    lastComparison.secondId,
+                    lastComparison.result,
+                    lastComparison.slots,
+                    lastComparison.pageOneEvents
+                );
+            }
+        ));
+
         const visibleChanged = {};
         Object.keys(changed).forEach(mapId => {
             visibleChanged[mapId] = changed[mapId].filter(event =>
@@ -763,7 +784,9 @@
             hasEventGraphic(event.secondPageData)) &&
             (!hideLastPageClickableEvents ||
             event.secondPage !== event.pageCount ||
-            !hasEventGraphic(event.secondPageData))
+            !hasEventGraphic(event.secondPageData)) &&
+            (!hideEventsWithoutCommands ||
+            hasPageCommands(event.secondPageData))
             );
             if (!visibleChanged[mapId].length) delete visibleChanged[mapId];
         });
@@ -782,7 +805,8 @@
             if (!mapIds.length) {
                 const message = document.createElement("div");
                 message.textContent = allEvents.length &&
-                (hideUnclickableEvents || hideLastPageClickableEvents)
+                (hideUnclickableEvents || hideLastPageClickableEvents ||
+                hideEventsWithoutCommands)
                 ? "No events match the current filters. Use the filter buttons above to show more events."
                 : "No newly active event pages found.";
                 result.appendChild(message);
