@@ -1,7 +1,7 @@
 (() => {
-    let hideUnclickableEvents = false;
-    let hideLastPageClickableEvents = false;
-    let hideEventsWithoutCommands = false;
+    let hideUnclickableEvents = true;
+    let hideLastPageClickableEvents = true;
+    let hideEventsWithoutCommands = true;
     let lastComparison = null;
     let runQuickCompare = null;
 
