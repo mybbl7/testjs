@@ -171,7 +171,10 @@
     }
 
     close.onclick = () => setPanelOpen(false);
-    toggle.onclick = () => setPanelOpen(panel.style.display === "none");
+    toggle.onclick = () => {
+        setPanelOpen(panel.style.display === "none");
+        toggle.blur();
+    };
     highlightListButton.onclick = () => {
         if (listedHighlightsVisible) {
             listedHighlightsVisible = false;
@@ -181,6 +184,7 @@
             listedHighlightsVisible = true;
             showListedEventHighlights();
         }
+        highlightListButton.blur();
     };
     clickableHighlightButton.onclick = () => {
         if (clickableHighlightsVisible) {
@@ -191,6 +195,7 @@
             showClickableEventHighlights();
         }
         updateClickableHighlightButton();
+        clickableHighlightButton.blur();
     };
 
     function updateListedHighlightButton() {
