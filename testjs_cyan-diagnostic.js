@@ -45,8 +45,11 @@
                     : "Active page is " + (event._pageIndex + 1) + ", not page 1"
             );
         }
-        if (event._trigger !== 0) {
-            reasons.push("Trigger is not Action Button (" + event._trigger + ")");
+        if (event._trigger !== 0 && event._trigger !== 1) {
+            reasons.push(
+                "Trigger is neither Action Button nor Player Touch (" +
+                event._trigger + ")"
+            );
         }
         if (event._priorityType !== 1) {
             reasons.push(
@@ -86,7 +89,8 @@
 
     console.log(
         "[Cyan Diagnostic] Map " + $gameMap.mapId() +
-        " — " + rows.length + " events. A clickable page-1 event may have " +
+        " — " + rows.length + " events. An Action Button or Player Touch " +
+        "page-1 event may have " +
         "page conditions; if page 1 is active now, those conditions are met."
     );
 
