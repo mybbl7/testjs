@@ -84,7 +84,7 @@
     clickableHighlightButton.type = "button";
     clickableHighlightButton.textContent = "✦";
     clickableHighlightButton.title =
-    "Highlight currently active Action Button events";
+    "Highlight currently active Action Button and Player Touch events";
     clickableHighlightButton.setAttribute(
         "aria-label",
         clickableHighlightButton.title
@@ -316,8 +316,8 @@
             clickableHighlightsVisible ? "true" : "false"
         );
         clickableHighlightButton.title = clickableHighlightsVisible
-        ? "Hide currently active Action Button event highlights"
-        : "Highlight currently active Action Button events";
+        ? "Hide currently active Action Button and Player Touch event highlights"
+        : "Highlight currently active Action Button and Player Touch events";
         clickableHighlightButton.setAttribute(
             "aria-label",
             clickableHighlightButton.title
@@ -357,7 +357,7 @@
             const liveClickableEvents =
             $gameMap.events().filter(event =>
             event._pageIndex === 0 &&
-            event._trigger === 0 &&
+            (event._trigger === 0 || event._trigger === 1) &&
             event._priorityType === 1 &&
             hasActivePageCommands(event) &&
             !event.isTransparent() &&
