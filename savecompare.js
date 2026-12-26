@@ -21,6 +21,9 @@
     if (window.MVSaveCompareHighlight) {
         window.MVSaveCompareHighlight.remove();
     }
+    if (window.MVSaveComparePendingHighlightTimer) {
+        clearInterval(window.MVSaveComparePendingHighlightTimer);
+    }
     if (window.MVSaveCompareListedHighlightTimer) {
         clearInterval(window.MVSaveCompareListedHighlightTimer);
     }
@@ -898,7 +901,8 @@
                     const eventSection = document.createElement("div");
                     eventSection.style.cssText =
                     "border:1px solid #34463d;border-radius:5px;padding:10px;background:#101613;cursor:pointer";
-                    eventSection.title = "Click to highlight this event if you are on this map";
+                    eventSection.title =
+                    "Go to this event's map and highlight it";
                     eventSection.tabIndex = 0;
                     eventSection.setAttribute("role", "button");
 
@@ -906,7 +910,9 @@
                         highlightMapEvent(
                             Number(mapId),
                                           event.eventId,
-                                          eventSection
+                                          eventSection,
+                                          event.x,
+                                          event.y
                         );
                     };
                     eventSection.addEventListener("click", highlightEvent);
@@ -980,7 +986,7 @@
             });
     }
 
-    function highlightMapEvent(mapId, eventId, card) {
+    function highlightMapEvent(mapId, eventId, card, eventX, eventY) {
         const feedback = card.querySelector(".mv-save-compare-feedback") ||
         document.createElement("div");
         feedback.className = "mv-save-compare-feedback";
@@ -988,8 +994,44 @@
         if (!feedback.parentNode) card.appendChild(feedback);
 
         if (!window.$gameMap || $gameMap.mapId() !== mapId) {
+            if (!window.$gamePlayer ||
+                typeof $gamePlayer.reserveTransfer !== "function" ||
+                !window.SceneManager ||
+                !window.Scene_Map ||
+                !Number.isFinite(eventX) ||
+                !Number.isFinite(eventY)) {
+                feedback.textContent =
+                "Could not teleport to this event; game data is unavailable.";
+                return;
+            }
+
+            if (window.MVSaveComparePendingHighlightTimer) {
+                clearInterval(window.MVSaveComparePendingHighlightTimer);
+                window.MVSaveComparePendingHighlightTimer = null;
+            }
+
+            $gamePlayer.reserveTransfer(mapId, eventX, eventY, 0, 0);
+            if (!(SceneManager._scene instanceof Scene_Map)) {
+                SceneManager.goto(Scene_Map);
+            }
+
+            const startedAt = Date.now();
             feedback.textContent =
-            "Go to Map " + mapId + " to highlight this event.";
+            "Going to Map " + mapId + " to highlight Event #" + eventId + "...";
+            window.MVSaveComparePendingHighlightTimer = setInterval(() => {
+                if ($gameMap && $gameMap.mapId() === mapId &&
+                    $gameMap.event(eventId) &&
+                    window.Graphics && Graphics._canvas) {
+                    clearInterval(window.MVSaveComparePendingHighlightTimer);
+                    window.MVSaveComparePendingHighlightTimer = null;
+                    highlightMapEvent(mapId, eventId, card, eventX, eventY);
+                } else if (Date.now() - startedAt >= 15000) {
+                    clearInterval(window.MVSaveComparePendingHighlightTimer);
+                    window.MVSaveComparePendingHighlightTimer = null;
+                    feedback.textContent =
+                    "Could not load Map " + mapId + " to highlight this event.";
+                }
+            }, 100);
             return;
         }
 
