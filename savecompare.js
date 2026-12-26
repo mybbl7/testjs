@@ -7,6 +7,10 @@
 
     const oldPanel = document.getElementById("mv-save-event-comparison");
     if (oldPanel) oldPanel.remove();
+    const oldMapPreview = document.getElementById(
+        "mv-save-compare-map-preview"
+    );
+    if (oldMapPreview) oldMapPreview.remove();
     const oldToggle = document.getElementById("mv-save-event-comparison-toggle");
     if (oldToggle) oldToggle.remove();
     const oldQuickCompare =
@@ -548,28 +552,53 @@
     }
 
     function loadMapData(mapId) {
-        const fileName = "Map" + String(mapId).padZero(3) + ".json";
+        const mapNumber = String(mapId).padZero(3);
+        const fileNames = [
+            "Map" + mapNumber + ".json",
+            "Map" + mapNumber + "_.json"
+        ];
 
-        return new Promise((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            xhr.open("GET", "data/" + fileName);
-            xhr.overrideMimeType("application/json");
-            xhr.onload = () => {
-                if ((xhr.status >= 200 && xhr.status < 300) ||
-                    (xhr.status === 0 && xhr.responseText)) {
-                    try {
-                        resolve(JSON.parse(xhr.responseText));
-                    } catch (error) {
-                        reject(new Error(fileName + " contains invalid JSON."));
-                    }
+        function loadFile(index) {
+            if (index >= fileNames.length) {
+                return Promise.reject(
+                    new Error("Could not load " + fileNames.join(" or ") + ".")
+                );
+            }
+
+            const fileName = fileNames[index];
+            return new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                xhr.open("GET", "data/" + fileName);
+                xhr.overrideMimeType("application/json");
+                xhr.onload = () => {
+                    if ((xhr.status >= 200 && xhr.status < 300) ||
+                        (xhr.status === 0 && xhr.responseText)) {
+                        try {
+                            resolve(JSON.parse(xhr.responseText));
+                        } catch (error) {
+                            reject(
+                                new Error(fileName + " contains invalid JSON.")
+                            );
+                        }
+                    } else if (index + 1 < fileNames.length) {
+                        loadFile(index + 1).then(resolve, reject);
                     } else {
                         reject(new Error("Could not load " + fileName +
                         " (HTTP " + xhr.status + ")."));
                     }
-            };
-            xhr.onerror = () => reject(new Error("Could not load " + fileName + "."));
-            xhr.send();
-        });
+                };
+                xhr.onerror = () => {
+                    if (index + 1 < fileNames.length) {
+                        loadFile(index + 1).then(resolve, reject);
+                    } else {
+                        reject(new Error("Could not load " + fileName + "."));
+                    }
+                };
+                xhr.send();
+            });
+        }
+
+        return loadFile(0);
     }
 
     function pageConditionsMet(page, snapshot, mapId, eventId) {
@@ -902,90 +931,44 @@
                     eventSection.style.cssText =
                     "border:1px solid #34463d;border-radius:5px;padding:10px;background:#101613;cursor:pointer";
                     eventSection.title =
-                    "Preview this event without changing maps or activating it";
+                    "Open a separate map preview without moving the player or activating the event";
                     eventSection.tabIndex = 0;
                     eventSection.setAttribute("role", "button");
 
-                    const toggleEventPreview = () => {
-                        const existingPreview = eventSection.querySelector(
-                            ".mv-save-compare-event-preview"
-                        );
-                        if (existingPreview) {
-                            existingPreview.remove();
-                            return;
+                    const openMapPreview = () => {
+                        const feedback = eventSection.querySelector(
+                            ".mv-save-compare-feedback"
+                        ) || document.createElement("div");
+                        feedback.className = "mv-save-compare-feedback";
+                        feedback.style.cssText =
+                        "margin-top:6px;color:#ffd166;font-size:11px";
+                        if (!feedback.parentNode) {
+                            eventSection.appendChild(feedback);
                         }
-
-                        const preview = document.createElement("div");
-                        preview.className = "mv-save-compare-event-preview";
-                        preview.style.cssText =
-                        "border-top:1px solid #52675d;margin-top:10px;padding-top:8px;cursor:default";
-
-                        const mapName = mapInfo && mapInfo.name
-                        ? " - " + mapInfo.name
-                        : "";
-                        const details = document.createElement("div");
-                        details.textContent =
-                        "Map " + mapId + mapName + " · Event #" +
-                        event.eventId + " · (" + event.x + ", " + event.y + ")";
-                        details.style.cssText =
-                        "color:#aebdb4;font-size:12px;margin-bottom:8px";
-                        preview.appendChild(details);
-
-                        const previewGraphics = document.createElement("div");
-                        Object.assign(previewGraphics.style, {
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "12px"
+                        feedback.textContent = "Loading map preview...";
+                        loadMapData(Number(mapId)).then(mapData => {
+                            feedback.textContent = "";
+                            showMapEventPreview(
+                                Number(mapId),
+                                mapInfo && mapInfo.name,
+                                event,
+                                mapData
+                            );
+                        }).catch(error => {
+                            console.error(
+                                "[MV Save Comparator] Map preview failed:",
+                                error
+                            );
+                            feedback.textContent =
+                            "Could not load map preview: " + error.message;
                         });
-                        const addLargeGraphic = (page, pageNumber) => {
-                            const graphic = createEventGraphic(page, pageNumber);
-                            const canvas = graphic.querySelector("canvas");
-                            if (canvas) {
-                                canvas.style.width = "88px";
-                                canvas.style.height = "88px";
-                            }
-                            previewGraphics.appendChild(graphic);
-                        };
-
-                        if (sameEventGraphic(
-                            event.firstPageData,
-                            event.secondPageData
-                        )) {
-                            addLargeGraphic(
-                                event.secondPageData,
-                                event.secondPage
-                            );
-                        } else {
-                            addLargeGraphic(
-                                event.firstPageData,
-                                event.firstPage
-                            );
-                            const arrow = document.createElement("div");
-                            arrow.textContent = "→";
-                            arrow.style.cssText =
-                            "color:#00ff90;font-size:22px;font-weight:bold";
-                            previewGraphics.appendChild(arrow);
-                            addLargeGraphic(
-                                event.secondPageData,
-                                event.secondPage
-                            );
-                        }
-                        preview.appendChild(previewGraphics);
-
-                        const note = document.createElement("div");
-                        note.textContent =
-                        "Preview only — the player stays in place and the event is not activated.";
-                        note.style.cssText =
-                        "color:#7f998c;font-size:11px;margin-top:8px";
-                        preview.appendChild(note);
-                        eventSection.appendChild(preview);
                     };
-                    eventSection.addEventListener("click", toggleEventPreview);
+                    eventSection.addEventListener("click", openMapPreview);
                     eventSection.addEventListener("keydown", keyEvent => {
                         if (keyEvent.key === "Enter" || keyEvent.key === " ") {
                             keyEvent.preventDefault();
                             keyEvent.stopPropagation();
-                            toggleEventPreview();
+                            openMapPreview();
                         }
                     });
 
@@ -1050,6 +1033,190 @@
                 mapSection.appendChild(eventGrid);
                 result.appendChild(mapSection);
             });
+    }
+
+    function showMapEventPreview(mapId, mapName, event, mapData) {
+        const oldPreview = document.getElementById(
+            "mv-save-compare-map-preview"
+        );
+        if (oldPreview) oldPreview.remove();
+
+        const overlay = document.createElement("div");
+        overlay.id = "mv-save-compare-map-preview";
+        Object.assign(overlay.style, {
+            position: "fixed",
+            top: "0",
+            right: "0",
+            bottom: "0",
+            left: "0",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "20px",
+            boxSizing: "border-box",
+            background: "rgba(0,0,0,0.82)",
+            zIndex: "1000001"
+        });
+
+        const dialog = document.createElement("div");
+        Object.assign(dialog.style, {
+            position: "relative",
+            width: "900px",
+            maxWidth: "calc(100vw - 40px)",
+            maxHeight: "90vh",
+            overflow: "auto",
+            boxSizing: "border-box",
+            padding: "18px",
+            background: "#101613",
+            color: "#00ff90",
+            font: "14px monospace",
+            border: "1px solid #00ff90",
+            borderRadius: "8px",
+            boxShadow: "0 12px 48px rgba(0,0,0,0.75)"
+        });
+
+        const close = document.createElement("button");
+        close.type = "button";
+        close.textContent = "×";
+        close.title = "Close map preview";
+        close.style.cssText =
+        "position:absolute;right:12px;top:10px;background:#26332e;color:white;border:1px solid #52675d;border-radius:4px;cursor:pointer;font-size:20px;width:32px;height:30px";
+        close.onclick = () => overlay.remove();
+
+        const heading = document.createElement("div");
+        heading.textContent =
+        "MAP PREVIEW — Map " + mapId +
+        (mapName ? " - " + mapName : "");
+        heading.style.cssText =
+        "color:white;font-weight:bold;font-size:16px;margin:0 40px 8px 0";
+
+        const details = document.createElement("div");
+        details.textContent =
+        "Event #" + event.eventId +
+        (event.name ? " - " + event.name : "") +
+        " at (" + event.x + ", " + event.y + ")";
+        details.style.cssText = "color:#aebdb4;margin-bottom:12px";
+
+        const body = document.createElement("div");
+        Object.assign(body.style, {
+            display: "flex",
+            alignItems: "flex-start",
+            flexWrap: "wrap",
+            gap: "16px"
+        });
+
+        const mapCanvas = document.createElement("canvas");
+        const mapWidth = Number(mapData.width);
+        const mapHeight = Number(mapData.height);
+        if (!Number.isInteger(mapWidth) || mapWidth <= 0 ||
+            !Number.isInteger(mapHeight) || mapHeight <= 0 ||
+            !Array.isArray(mapData.data)) {
+            throw new Error("Map data has invalid dimensions or tile data.");
+        }
+
+        const cellSize = Math.max(
+            1,
+            Math.min(16, 700 / mapWidth, 500 / mapHeight)
+        );
+        mapCanvas.width = Math.ceil(mapWidth * cellSize);
+        mapCanvas.height = Math.ceil(mapHeight * cellSize);
+        mapCanvas.style.cssText =
+        "max-width:100%;height:auto;image-rendering:pixelated;border:1px solid #52675d;background:#101613";
+        const context = mapCanvas.getContext("2d");
+        const layerSize = mapWidth * mapHeight;
+        const layerCount = Math.floor(mapData.data.length / layerSize);
+
+        for (let y = 0; y < mapHeight; y++) {
+            for (let x = 0; x < mapWidth; x++) {
+                let tileId = 0;
+                for (let layer = Math.min(3, layerCount - 1);
+                    layer >= 0;
+                    layer--) {
+                    const value =
+                    mapData.data[layer * layerSize + y * mapWidth + x];
+                    if (value) {
+                        tileId = value;
+                        break;
+                    }
+                }
+
+                const hue = tileId ? (tileId * 47) % 360 : 0;
+                context.fillStyle = tileId
+                ? "hsl(" + hue + ", 24%, 34%)"
+                : "#1a211e";
+                context.fillRect(
+                    x * cellSize,
+                    y * cellSize,
+                    Math.ceil(cellSize),
+                    Math.ceil(cellSize)
+                );
+            }
+        }
+
+        context.strokeStyle = "rgba(255,255,255,0.12)";
+        context.lineWidth = 1;
+        for (let x = 0; x <= mapWidth; x++) {
+            context.beginPath();
+            context.moveTo(x * cellSize, 0);
+            context.lineTo(x * cellSize, mapCanvas.height);
+            context.stroke();
+        }
+        for (let y = 0; y <= mapHeight; y++) {
+            context.beginPath();
+            context.moveTo(0, y * cellSize);
+            context.lineTo(mapCanvas.width, y * cellSize);
+            context.stroke();
+        }
+
+        if (Number.isInteger(event.x) && Number.isInteger(event.y) &&
+            event.x >= 0 && event.x < mapWidth &&
+            event.y >= 0 && event.y < mapHeight) {
+            const markerX = event.x * cellSize;
+            const markerY = event.y * cellSize;
+            context.fillStyle = "rgba(255,230,0,0.5)";
+            context.fillRect(markerX, markerY, cellSize, cellSize);
+            context.strokeStyle = "#ffe600";
+            context.lineWidth = 2;
+            context.strokeRect(
+                markerX + 1,
+                markerY + 1,
+                Math.max(0, cellSize - 2),
+                Math.max(0, cellSize - 2)
+            );
+        }
+
+        body.appendChild(mapCanvas);
+
+        const eventDetails = document.createElement("div");
+        eventDetails.style.cssText =
+        "display:flex;flex-direction:column;align-items:center;gap:8px;color:#aebdb4";
+        const graphic = createEventGraphic(
+            event.secondPageData,
+            event.secondPage
+        );
+        const graphicCanvas = graphic.querySelector("canvas");
+        if (graphicCanvas) {
+            graphicCanvas.style.width = "88px";
+            graphicCanvas.style.height = "88px";
+        }
+        eventDetails.appendChild(graphic);
+        const key = document.createElement("div");
+        key.textContent = "Yellow tile: selected event";
+        key.style.fontSize = "11px";
+        eventDetails.appendChild(key);
+        body.appendChild(eventDetails);
+
+        const note = document.createElement("div");
+        note.textContent =
+        "Static tile-layout preview (colors distinguish tile IDs); the player stays in place and the event is not activated.";
+        note.style.cssText = "color:#7f998c;font-size:11px;margin-top:12px";
+
+        dialog.append(close, heading, details, body, note);
+        overlay.appendChild(dialog);
+        overlay.addEventListener("click", clickEvent => {
+            if (clickEvent.target === overlay) overlay.remove();
+        });
+        document.body.appendChild(overlay);
     }
 
     function hasEventGraphic(page) {
