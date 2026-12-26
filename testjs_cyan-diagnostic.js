@@ -51,9 +51,9 @@
                 event._trigger + ")"
             );
         }
-        if (event._priorityType !== 1) {
+        if (event._priorityType !== 0 && event._priorityType !== 1) {
             reasons.push(
-                "Priority is not Same as Characters (" +
+                "Priority is not Below or Same as Characters (" +
                 event._priorityType + ")"
             );
         }

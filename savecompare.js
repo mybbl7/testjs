@@ -358,7 +358,7 @@
             $gameMap.events().filter(event =>
             event._pageIndex === 0 &&
             (event._trigger === 0 || event._trigger === 1) &&
-            event._priorityType === 1 &&
+            (event._priorityType === 0 || event._priorityType === 1) &&
             hasActivePageCommands(event) &&
             !event.isTransparent() &&
             isPassableInAnyDirection(event) &&
