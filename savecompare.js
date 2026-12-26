@@ -994,7 +994,8 @@
         if (!feedback.parentNode) card.appendChild(feedback);
 
         if (!window.$gameMap || $gameMap.mapId() !== mapId) {
-            if (!window.$gamePlayer ||
+            if (!window.$gameMap ||
+                !window.$gamePlayer ||
                 typeof $gamePlayer.reserveTransfer !== "function" ||
                 !window.SceneManager ||
                 !window.Scene_Map ||
@@ -1009,7 +1010,16 @@
                     clearInterval(window.MVSaveComparePendingHighlightTimer);
                     window.MVSaveComparePendingHighlightTimer = null;
                 }
+                if (window.MVSaveCompareHighlightTimer) {
+                    clearInterval(window.MVSaveCompareHighlightTimer);
+                    window.MVSaveCompareHighlightTimer = null;
+                }
+                if (window.MVSaveCompareHighlight) {
+                    window.MVSaveCompareHighlight.remove();
+                    window.MVSaveCompareHighlight = null;
+                }
 
+                const preview = startMapPreview(mapId);
                 $gamePlayer.reserveTransfer(mapId, eventX, eventY, 0, 0);
                 if (!(SceneManager._scene instanceof Scene_Map)) {
                     SceneManager.goto(Scene_Map);
@@ -1024,12 +1034,13 @@
                         window.Graphics && Graphics._canvas) {
                         clearInterval(window.MVSaveComparePendingHighlightTimer);
                     window.MVSaveComparePendingHighlightTimer = null;
-                    highlightMapEvent(mapId, eventId, card, eventX, eventY);
+                        highlightMapEvent(mapId, eventId, card, eventX, eventY);
                         } else if (Date.now() - startedAt >= 15000) {
                             clearInterval(window.MVSaveComparePendingHighlightTimer);
                             window.MVSaveComparePendingHighlightTimer = null;
                             feedback.textContent =
                             "Could not load Map " + mapId + " to highlight this event.";
+                            finishMapPreview(preview);
                         }
                 }, 100);
                 return;
@@ -1101,6 +1112,13 @@
         window.MVSaveCompareHighlightTimer =
         setInterval(updateMarker, 40);
         feedback.textContent = "Highlighted on the current map.";
+        const preview = window.MVSaveCompareMapPreview;
+        if (preview && preview.targetMapId === mapId && !preview.returning) {
+            if (preview.returnTimeout) clearTimeout(preview.returnTimeout);
+            preview.returnTimeout = setTimeout(() => {
+                returnFromMapPreview(preview, feedback);
+            }, duration);
+        }
         panel.style.visibility = "hidden";
         panel.style.pointerEvents = "none";
         setTimeout(() => {
@@ -1109,6 +1127,147 @@
                 panel.style.pointerEvents = "auto";
             }
         }, 1400);
+    }
+
+    function startMapPreview(targetMapId) {
+        let preview = window.MVSaveCompareMapPreview;
+        if (!preview) {
+            const player = $gamePlayer;
+            const followers = player.followers && player.followers();
+            const characters = [player].concat(
+                followers && typeof followers.data === "function"
+                ? followers.data()
+                : followers && followers._data || []
+            );
+            preview = {
+                originalMapId: $gameMap.mapId(),
+                originalX: player.x,
+                originalY: player.y,
+                originalDirection: player.direction(),
+                characters: characters.filter(character =>
+                    character &&
+                    typeof character.isTransparent === "function" &&
+                    typeof character.setTransparent === "function"
+                ).map(character => ({
+                    character: character,
+                    transparent: character.isTransparent()
+                })),
+                targetMapId: targetMapId,
+                returnTimeout: null,
+                returnCheckTimer: null,
+                returning: false
+            };
+            window.MVSaveCompareMapPreview = preview;
+
+            preview.characters.forEach(entry =>
+                entry.character.setTransparent(true)
+            );
+
+            const eventPrototype =
+                window.Game_Event && Game_Event.prototype;
+            if (eventPrototype && typeof eventPrototype.start === "function") {
+                preview.originalEventStart = eventPrototype.start;
+                preview.blockedEventStart = function() {
+                    if (window.$gameMap &&
+                        $gameMap.mapId() === preview.targetMapId) {
+                        return;
+                    }
+                    return preview.originalEventStart.apply(this, arguments);
+                };
+                eventPrototype.start = preview.blockedEventStart;
+            }
+
+            const playerPrototype =
+                window.Game_Player && Game_Player.prototype;
+            if (playerPrototype && typeof playerPrototype.canMove === "function") {
+                preview.originalCanMove = playerPrototype.canMove;
+                preview.blockedCanMove = function() {
+                    if (window.$gameMap &&
+                        $gameMap.mapId() === preview.targetMapId) {
+                        return false;
+                    }
+                    return preview.originalCanMove.apply(this, arguments);
+                };
+                playerPrototype.canMove = preview.blockedCanMove;
+            }
+        } else {
+            if (preview.returnTimeout) clearTimeout(preview.returnTimeout);
+            if (preview.returnCheckTimer) {
+                clearInterval(preview.returnCheckTimer);
+                preview.returnCheckTimer = null;
+            }
+            preview.targetMapId = targetMapId;
+            preview.returning = false;
+        }
+        return preview;
+    }
+
+    function restoreMapPreview(preview) {
+        const eventPrototype =
+            window.Game_Event && Game_Event.prototype;
+        if (eventPrototype &&
+            eventPrototype.start === preview.blockedEventStart) {
+            eventPrototype.start = preview.originalEventStart;
+        }
+
+        const playerPrototype =
+            window.Game_Player && Game_Player.prototype;
+        if (playerPrototype &&
+            playerPrototype.canMove === preview.blockedCanMove) {
+            playerPrototype.canMove = preview.originalCanMove;
+        }
+
+        preview.characters.forEach(entry =>
+            entry.character.setTransparent(entry.transparent)
+        );
+        if (window.MVSaveCompareMapPreview === preview) {
+            window.MVSaveCompareMapPreview = null;
+        }
+    }
+
+    function finishMapPreview(preview) {
+        if (!preview) return;
+        if (preview.returnTimeout) clearTimeout(preview.returnTimeout);
+        if (preview.returnCheckTimer) {
+            clearInterval(preview.returnCheckTimer);
+        }
+        restoreMapPreview(preview);
+    }
+
+    function returnFromMapPreview(preview, feedback) {
+        if (window.MVSaveCompareMapPreview !== preview) return;
+        if (!$gameMap || $gameMap.mapId() !== preview.targetMapId) {
+            finishMapPreview(preview);
+            return;
+        }
+
+        preview.returning = true;
+        feedback.textContent = "Returning to your original map...";
+        $gamePlayer.reserveTransfer(
+            preview.originalMapId,
+            preview.originalX,
+            preview.originalY,
+            preview.originalDirection,
+            0
+        );
+        if (!(SceneManager._scene instanceof Scene_Map)) {
+            SceneManager.goto(Scene_Map);
+        }
+
+        const startedAt = Date.now();
+        preview.returnCheckTimer = setInterval(() => {
+            if ($gameMap && $gameMap.mapId() === preview.originalMapId) {
+                clearInterval(preview.returnCheckTimer);
+                preview.returnCheckTimer = null;
+                restoreMapPreview(preview);
+            } else if (Date.now() - startedAt >= 15000) {
+                clearInterval(preview.returnCheckTimer);
+                preview.returnCheckTimer = null;
+                feedback.textContent =
+                    "Could not return to your original map automatically.";
+                restoreMapPreview(preview);
+            }
+        }, 100);
     }
 
     function hasEventGraphic(page) {
