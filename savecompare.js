@@ -664,6 +664,8 @@
                             changed[mapId].push({
                                 eventId: event.id,
                                 name: event.name,
+                                x: event.x,
+                                y: event.y,
                                 firstPage: firstPage,
                                 secondPage: secondPage,
                                 pageCount: event.pages.length,
@@ -836,25 +838,63 @@
 
             mapIds.forEach(mapId => {
                 const mapInfo = $dataMapInfos[mapId];
+                const mapEvents = visibleChanged[mapId]
+                .slice()
+                .sort((a, b) => a.eventId - b.eventId);
                 const mapSection = document.createElement("div");
                 mapSection.style.cssText =
                 "border:1px solid #3b5548;border-radius:7px;padding:14px;margin-top:12px;background:#151d19";
 
                 const mapHeading = document.createElement("div");
-                mapHeading.textContent =
+                mapHeading.style.cssText =
+                "display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px";
+
+                const mapHeadingLabel = document.createElement("span");
+                mapHeadingLabel.textContent =
                 "Changed - Map " + mapId +
                 (mapInfo && mapInfo.name ? " - " + mapInfo.name : "");
-                mapHeading.style.cssText =
-                "color:white;font-weight:bold;font-size:15px;margin-bottom:10px";
+                mapHeadingLabel.style.cssText =
+                "color:white;font-weight:bold;font-size:15px";
+
+                const destinationEvent = mapEvents[0];
+                const teleportButton = document.createElement("button");
+                teleportButton.type = "button";
+                teleportButton.textContent = "Teleport to map";
+                teleportButton.title =
+                "Teleport to Map " + mapId + " at Event #" +
+                destinationEvent.eventId;
+                teleportButton.style.cssText =
+                "flex-shrink:0;background:#123b2b;color:#00ff90;border:1px solid #00ff90;border-radius:4px;padding:5px 9px;cursor:pointer;font:12px monospace";
+                teleportButton.onclick = () => {
+                    if (!window.$gamePlayer ||
+                        typeof $gamePlayer.reserveTransfer !== "function" ||
+                        !window.SceneManager ||
+                        !window.Scene_Map) {
+                        teleportButton.title =
+                        "Game data is not initialized; run this script while playing.";
+                        return;
+                    }
+
+                    $gamePlayer.reserveTransfer(
+                        Number(mapId),
+                        destinationEvent.x,
+                        destinationEvent.y,
+                        0,
+                        0
+                    );
+                    if (!(SceneManager._scene instanceof Scene_Map)) {
+                        SceneManager.goto(Scene_Map);
+                    }
+                    teleportButton.blur();
+                };
+                mapHeading.append(mapHeadingLabel, teleportButton);
                 mapSection.appendChild(mapHeading);
 
                 const eventGrid = document.createElement("div");
                 eventGrid.style.cssText =
                 "display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px";
 
-                visibleChanged[mapId]
-                .sort((a, b) => a.eventId - b.eventId)
-                .forEach(event => {
+                mapEvents.forEach(event => {
                     const eventSection = document.createElement("div");
                     eventSection.style.cssText =
                     "border:1px solid #34463d;border-radius:5px;padding:10px;background:#101613;cursor:pointer";
