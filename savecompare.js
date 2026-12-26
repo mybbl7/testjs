@@ -902,24 +902,90 @@
                     eventSection.style.cssText =
                     "border:1px solid #34463d;border-radius:5px;padding:10px;background:#101613;cursor:pointer";
                     eventSection.title =
-                    "Go to this event's map and highlight it";
+                    "Preview this event without changing maps or activating it";
                     eventSection.tabIndex = 0;
                     eventSection.setAttribute("role", "button");
 
-                    const highlightEvent = () => {
-                        highlightMapEvent(
-                            Number(mapId),
-                                          event.eventId,
-                                          eventSection,
-                                          event.x,
-                                          event.y
+                    const toggleEventPreview = () => {
+                        const existingPreview = eventSection.querySelector(
+                            ".mv-save-compare-event-preview"
                         );
+                        if (existingPreview) {
+                            existingPreview.remove();
+                            return;
+                        }
+
+                        const preview = document.createElement("div");
+                        preview.className = "mv-save-compare-event-preview";
+                        preview.style.cssText =
+                        "border-top:1px solid #52675d;margin-top:10px;padding-top:8px;cursor:default";
+
+                        const mapName = mapInfo && mapInfo.name
+                        ? " - " + mapInfo.name
+                        : "";
+                        const details = document.createElement("div");
+                        details.textContent =
+                        "Map " + mapId + mapName + " · Event #" +
+                        event.eventId + " · (" + event.x + ", " + event.y + ")";
+                        details.style.cssText =
+                        "color:#aebdb4;font-size:12px;margin-bottom:8px";
+                        preview.appendChild(details);
+
+                        const previewGraphics = document.createElement("div");
+                        Object.assign(previewGraphics.style, {
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "12px"
+                        });
+                        const addLargeGraphic = (page, pageNumber) => {
+                            const graphic = createEventGraphic(page, pageNumber);
+                            const canvas = graphic.querySelector("canvas");
+                            if (canvas) {
+                                canvas.style.width = "88px";
+                                canvas.style.height = "88px";
+                            }
+                            previewGraphics.appendChild(graphic);
+                        };
+
+                        if (sameEventGraphic(
+                            event.firstPageData,
+                            event.secondPageData
+                        )) {
+                            addLargeGraphic(
+                                event.secondPageData,
+                                event.secondPage
+                            );
+                        } else {
+                            addLargeGraphic(
+                                event.firstPageData,
+                                event.firstPage
+                            );
+                            const arrow = document.createElement("div");
+                            arrow.textContent = "→";
+                            arrow.style.cssText =
+                            "color:#00ff90;font-size:22px;font-weight:bold";
+                            previewGraphics.appendChild(arrow);
+                            addLargeGraphic(
+                                event.secondPageData,
+                                event.secondPage
+                            );
+                        }
+                        preview.appendChild(previewGraphics);
+
+                        const note = document.createElement("div");
+                        note.textContent =
+                        "Preview only — the player stays in place and the event is not activated.";
+                        note.style.cssText =
+                        "color:#7f998c;font-size:11px;margin-top:8px";
+                        preview.appendChild(note);
+                        eventSection.appendChild(preview);
                     };
-                    eventSection.addEventListener("click", highlightEvent);
+                    eventSection.addEventListener("click", toggleEventPreview);
                     eventSection.addEventListener("keydown", keyEvent => {
                         if (keyEvent.key === "Enter" || keyEvent.key === " ") {
                             keyEvent.preventDefault();
-                            highlightEvent();
+                            keyEvent.stopPropagation();
+                            toggleEventPreview();
                         }
                     });
 
@@ -984,131 +1050,6 @@
                 mapSection.appendChild(eventGrid);
                 result.appendChild(mapSection);
             });
-    }
-
-    function highlightMapEvent(mapId, eventId, card, eventX, eventY) {
-        const feedback = card.querySelector(".mv-save-compare-feedback") ||
-        document.createElement("div");
-        feedback.className = "mv-save-compare-feedback";
-        feedback.style.cssText = "margin-top:6px;color:#ffd166;font-size:11px";
-        if (!feedback.parentNode) card.appendChild(feedback);
-
-        if (!window.$gameMap || $gameMap.mapId() !== mapId) {
-            if (!window.$gamePlayer ||
-                typeof $gamePlayer.reserveTransfer !== "function" ||
-                !window.SceneManager ||
-                !window.Scene_Map ||
-                !Number.isFinite(eventX) ||
-                !Number.isFinite(eventY)) {
-                feedback.textContent =
-                "Could not teleport to this event; game data is unavailable.";
-                return;
-            }
-
-            if (window.MVSaveComparePendingHighlightTimer) {
-                clearInterval(window.MVSaveComparePendingHighlightTimer);
-                window.MVSaveComparePendingHighlightTimer = null;
-            }
-
-            $gamePlayer.reserveTransfer(mapId, eventX, eventY, 0, 0);
-            if (!(SceneManager._scene instanceof Scene_Map)) {
-                SceneManager.goto(Scene_Map);
-            }
-
-            const startedAt = Date.now();
-            feedback.textContent =
-            "Going to Map " + mapId + " to highlight Event #" + eventId + "...";
-            window.MVSaveComparePendingHighlightTimer = setInterval(() => {
-                if ($gameMap && $gameMap.mapId() === mapId &&
-                    $gameMap.event(eventId) &&
-                    window.Graphics && Graphics._canvas) {
-                    clearInterval(window.MVSaveComparePendingHighlightTimer);
-                    window.MVSaveComparePendingHighlightTimer = null;
-                    highlightMapEvent(mapId, eventId, card, eventX, eventY);
-                } else if (Date.now() - startedAt >= 15000) {
-                    clearInterval(window.MVSaveComparePendingHighlightTimer);
-                    window.MVSaveComparePendingHighlightTimer = null;
-                    feedback.textContent =
-                    "Could not load Map " + mapId + " to highlight this event.";
-                }
-            }, 100);
-            return;
-        }
-
-        const event = $gameMap.event(eventId);
-        const canvas = window.Graphics && Graphics._canvas;
-        if (!event || !canvas) {
-            feedback.textContent =
-            "This event or the game canvas is not available.";
-            return;
-        }
-
-        if (window.MVSaveCompareHighlightTimer) {
-            clearInterval(window.MVSaveCompareHighlightTimer);
-        }
-        if (window.MVSaveCompareHighlight) {
-            window.MVSaveCompareHighlight.remove();
-        }
-
-        const marker = document.createElement("div");
-        Object.assign(marker.style, {
-            position: "fixed",
-            pointerEvents: "none",
-            zIndex: "99998",
-            boxSizing: "border-box",
-            border: "3px solid #ffe600",
-            borderRadius: "5px",
-            background: "rgba(255,230,0,0.25)",
-                      boxShadow: "0 0 14px 5px rgba(255,230,0,0.8)"
-        });
-        document.body.appendChild(marker);
-        window.MVSaveCompareHighlight = marker;
-
-        const startedAt = Date.now();
-        const duration = 2600;
-        const updateMarker = () => {
-            if (!$gameMap || $gameMap.mapId() !== mapId ||
-                !event || !Graphics._canvas) {
-                clearInterval(window.MVSaveCompareHighlightTimer);
-            marker.remove();
-            return;
-                }
-
-                const rect = Graphics._canvas.getBoundingClientRect();
-                const scaleX = rect.width / Graphics.width;
-                const scaleY = rect.height / Graphics.height;
-                const tileWidth = $gameMap.tileWidth();
-                const tileHeight = $gameMap.tileHeight();
-
-                marker.style.left =
-                rect.left + (event.screenX() - tileWidth / 2) * scaleX + "px";
-                marker.style.top =
-                rect.top + (event.screenY() - tileHeight) * scaleY + "px";
-                marker.style.width = tileWidth * scaleX + "px";
-                marker.style.height = tileHeight * scaleY + "px";
-                marker.style.opacity =
-                0.55 + Math.abs(Math.sin(Date.now() / 120)) * 0.45;
-
-                if (Date.now() - startedAt >= duration) {
-                    clearInterval(window.MVSaveCompareHighlightTimer);
-                    marker.remove();
-                    window.MVSaveCompareHighlightTimer = null;
-                    window.MVSaveCompareHighlight = null;
-                }
-        };
-
-        updateMarker();
-        window.MVSaveCompareHighlightTimer =
-        setInterval(updateMarker, 40);
-        feedback.textContent = "Highlighted on the current map.";
-        panel.style.visibility = "hidden";
-        panel.style.pointerEvents = "none";
-        setTimeout(() => {
-            if (panel.isConnected && panel.style.display !== "none") {
-                panel.style.visibility = "visible";
-                panel.style.pointerEvents = "auto";
-            }
-        }, 1400);
     }
 
     function hasEventGraphic(page) {
