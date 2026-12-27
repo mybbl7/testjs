@@ -163,9 +163,16 @@
     let listedEvents = [];
     let listedHighlightsVisible = false;
     let clickableHighlightsVisible = false;
+    let panelRevealTimer = null;
 
     function setPanelOpen(open) {
+        if (panelRevealTimer) {
+            clearTimeout(panelRevealTimer);
+            panelRevealTimer = null;
+        }
         panel.style.display = open ? "block" : "none";
+        panel.style.visibility = "visible";
+        panel.style.pointerEvents = "auto";
         toggle.textContent = open ? "x" : "≡";
         toggle.title = open
         ? "Close save event comparison"
@@ -1121,12 +1128,14 @@
         }
         panel.style.visibility = "hidden";
         panel.style.pointerEvents = "none";
-        setTimeout(() => {
+        if (panelRevealTimer) clearTimeout(panelRevealTimer);
+        panelRevealTimer = setTimeout(() => {
+            panelRevealTimer = null;
             if (panel.isConnected && panel.style.display !== "none") {
                 panel.style.visibility = "visible";
                 panel.style.pointerEvents = "auto";
             }
-        }, 1400);
+        }, 3000);
     }
 
     function startMapPreview(targetMapId) {
