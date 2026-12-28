@@ -1091,6 +1091,13 @@
             if (!$gameMap || $gameMap.mapId() !== mapId ||
                 !event || !Graphics._canvas) return;
 
+            const screenTilesX = Graphics.width / $gameMap.tileWidth();
+            const screenTilesY = Graphics.height / $gameMap.tileHeight();
+            $gameMap.setDisplayPos(
+                event.x - screenTilesX / 2,
+                event.y - screenTilesY / 2
+            );
+
             const rect = Graphics._canvas.getBoundingClientRect();
             const scaleX = rect.width / Graphics.width;
             const scaleY = rect.height / Graphics.height;
@@ -1115,7 +1122,7 @@
 
         updateMarker();
         window.MVSaveCompareHighlightTimer =
-        setInterval(updateMarker, 40);
+        setInterval(updateMarker, 16);
         window.MVSaveCompareCameraReturnTimer = setTimeout(() => {
             if (window.MVSaveCompareHighlightTimer) {
                 clearInterval(window.MVSaveCompareHighlightTimer);
